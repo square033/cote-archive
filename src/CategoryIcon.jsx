@@ -1,5 +1,6 @@
 // 유형 아이콘 — 유형마다 고유한 텍스처를 입힌 타일 + 흰색 글리프
-// 레이어 순서: 바탕 그라데이션 → 텍스처 → 윗면 하이라이트 → 아래 음영 → 글리프 → 테두리
+// 레이어 순서: 바탕 그라데이션 → 텍스처 → 윗면 하이라이트 → 아래 음영 → 글리프
+// 텍스처는 가장자리로 갈수록 사라진다. 모서리에서 무늬가 잘리면 거칠게 보이기 때문.
 // 배지처럼 작게 쓰일 때(DETAIL_MIN 미만)는 뭉개지지 않도록 텍스처와 글리프 그림자를 생략한다.
 import { useId } from "react";
 
@@ -97,7 +98,7 @@ export default function CategoryIcon({ id, size = 44, style }) {
   return (
     <svg
       width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" focusable="false"
-      style={{ display: "block", flexShrink: 0, borderRadius: size * 0.31, boxShadow: detailed ? `0 6px 14px -4px ${t.to}80` : "none", ...style }}
+      style={{ display: "block", flexShrink: 0, borderRadius: size * 0.3125, boxShadow: detailed ? `0 6px 14px -4px ${t.to}80` : "none", ...style }}
     >
       <defs>
         <clipPath id={ref("clip")}><rect width="48" height="48" rx="15" /></clipPath>
@@ -107,8 +108,12 @@ export default function CategoryIcon({ id, size = 44, style }) {
         {detailed && (
           <>
             <pattern id={ref("tex")} width={t.texture.w} height={t.texture.h} patternUnits="userSpaceOnUse">{t.texture.node}</pattern>
+            <radialGradient id={ref("fade")}>
+              <stop offset="0.55" stopColor="#fff" /><stop offset="0.95" stopColor="#fff" stopOpacity="0" />
+            </radialGradient>
+            <mask id={ref("mask")}><rect width="48" height="48" fill={url("fade")} /></mask>
             <linearGradient id={ref("shine")} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#fff" stopOpacity="0.42" />
+              <stop offset="0" stopColor="#fff" stopOpacity="0.22" />
               <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
               <stop offset="0.7" stopColor={t.to} stopOpacity="0" />
               <stop offset="1" stopColor={t.to} stopOpacity="0.55" />
@@ -118,12 +123,11 @@ export default function CategoryIcon({ id, size = 44, style }) {
       </defs>
       <g clipPath={url("clip")}>
         <rect width="48" height="48" fill={url("base")} />
-        {detailed && <rect width="48" height="48" fill={url("tex")} opacity="0.3" />}
+        {detailed && <rect width="48" height="48" fill={url("tex")} opacity="0.34" mask={url("mask")} />}
         {detailed && <rect width="48" height="48" fill={url("shine")} />}
       </g>
       {detailed && <g {...glyphProps} transform="translate(0 1.6)" style={{ color: "#1B2433" }} opacity="0.16">{t.glyph}</g>}
       <g {...glyphProps} style={{ color: "#fff" }}>{t.glyph}</g>
-      {detailed && <rect x="0.6" y="0.6" width="46.8" height="46.8" rx="14.4" fill="none" stroke="#fff" strokeOpacity="0.38" strokeWidth="1.2" />}
     </svg>
   );
 }

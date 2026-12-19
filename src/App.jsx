@@ -294,7 +294,7 @@ function MemoView({ text }) {
 function ReviewCard({ review }) {
   if (!review) return null;
   return (
-    <div style={{ ...clay.card, borderRadius: 20, padding: PAD, marginTop: 16, background: "linear-gradient(160deg,var(--review-1),var(--review-2))" }}>
+    <div style={{ ...clay.card, borderRadius: 20, padding: PAD, marginTop: 16, background: "linear-gradient(160deg,var(--review-1),var(--review-2))", border: "none", boxShadow: "inset 0 0 0 1px var(--hairline), 0 14px 32px -12px var(--shadow-mid)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         <Sparkles size={18} color="var(--purple)" />
         <span style={{ fontWeight: 800, fontSize: 15, color: "var(--text)" }}>AI 코드 리뷰</span>
@@ -982,7 +982,7 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
       </button>
 
       {/* 헤더 카드 */}
-      <div style={{ ...clay.card, padding: PAD, background: c.grad, border: "1px solid var(--ring-hi)" }}>
+      <div style={{ ...clay.card, padding: PAD, background: c.grad, border: "none", boxShadow: `inset 0 0 0 1px ${c.deep}1F, 0 14px 32px -12px var(--shadow-mid)` }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
           <div style={{ flex: 1 }}>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -1479,10 +1479,13 @@ export default function App() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, marginBottom: 32 }}>
             {themedCategories().map((c) => (
               <button key={c.id} onClick={() => setFilter(filter === c.id ? "all" : c.id)} style={{
-                fontFamily: FONT, textAlign: "left", cursor: "pointer", padding: 18, borderRadius: 24,
+                fontFamily: FONT, textAlign: "left", cursor: "pointer", padding: 20, borderRadius: 24,
                 background: c.grad, transition: "transform .18s, box-shadow .18s",
-                border: filter === c.id ? `2px solid ${c.deep}` : "2px solid var(--ring-hi)",
-                boxShadow: filter === c.id ? `0 14px 28px -10px ${c.deep}59` : "0 12px 26px -14px var(--shadow-strong), inset 0 1px 0 var(--inset-hi)",
+                // 반투명 border는 밑의 그라데이션이 반복돼 가장자리에 선이 생기므로 안쪽 그림자로 테두리를 그린다
+                border: "none",
+                boxShadow: filter === c.id
+                  ? `inset 0 0 0 2px ${c.deep}, 0 14px 28px -10px ${c.deep}59`
+                  : `inset 0 0 0 1px ${c.deep}1F, 0 12px 26px -14px var(--shadow-strong)`,
               }}
                 onMouseEnter={(e) => (e.currentTarget.style.transform = "translateY(-3px)")}
                 onMouseLeave={(e) => (e.currentTarget.style.transform = "translateY(0)")}
