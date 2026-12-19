@@ -2,21 +2,22 @@ import { useState, useEffect, useRef } from "react";
 import {
   Plus, Sparkles, ChevronLeft, Trash2, Link as LinkIcon, Code2,
   BookOpen, Loader2, Wand2, User, Heart, X, ClipboardList, Lightbulb, TriangleAlert, LogOut, LogIn,
-  Sun, Moon
+  Sun, Moon, Pencil, AlignLeft, AlignCenter, AlignRight, List, Table
 } from "lucide-react";
 import { supabase } from "./supabase";
 import AuthScreen from "./AuthScreen";
+import CategoryIcon from "./CategoryIcon";
 import { isDark, useTheme } from "./theme";
 
 /* ───────────────────────── 상수 & 테마 ───────────────────────── */
 
 const CATEGORIES = [
-  { id: "dfs", name: "DFS · BFS · 백트래킹", short: "탐색", emoji: "🧭", bg: "#FFE9EF", deep: "#E0527A", grad: "linear-gradient(135deg,#FFD6E2,#FFEDF3)" },
-  { id: "dnc", name: "분할 정복", short: "분할", emoji: "🪓", bg: "#EFE9FF", deep: "#7C5CE0", grad: "linear-gradient(135deg,#E3D9FF,#F3EEFF)" },
-  { id: "bin", name: "이진 탐색", short: "이분", emoji: "🎯", bg: "#E0F7EE", deep: "#1FA97E", grad: "linear-gradient(135deg,#CFF2E3,#E9FBF3)" },
-  { id: "greedy", name: "그리디", short: "탐욕", emoji: "🍬", bg: "#FFF1DD", deep: "#E8923A", grad: "linear-gradient(135deg,#FFE5C2,#FFF5E6)" },
-  { id: "dp", name: "다이나믹 프로그래밍", short: "DP", emoji: "🧩", bg: "#E4F0FF", deep: "#3182F6", grad: "linear-gradient(135deg,#CFE4FF,#EAF3FF)" },
-  { id: "etc", name: "기타", short: "기타", emoji: "📦", bg: "#F2F4F6", deep: "#6B7684", grad: "linear-gradient(135deg,#E8EAED,#F4F6F8)" },
+  { id: "dfs", name: "DFS · BFS · 백트래킹", short: "탐색", bg: "#FFE9EF", deep: "#E0527A", grad: "linear-gradient(135deg,#FFD6E2,#FFEDF3)" },
+  { id: "dnc", name: "분할 정복", short: "분할", bg: "#EFE9FF", deep: "#7C5CE0", grad: "linear-gradient(135deg,#E3D9FF,#F3EEFF)" },
+  { id: "bin", name: "이진 탐색", short: "이분", bg: "#E0F7EE", deep: "#1FA97E", grad: "linear-gradient(135deg,#CFF2E3,#E9FBF3)" },
+  { id: "greedy", name: "그리디", short: "탐욕", bg: "#FFF1DD", deep: "#E8923A", grad: "linear-gradient(135deg,#FFE5C2,#FFF5E6)" },
+  { id: "dp", name: "다이나믹 프로그래밍", short: "DP", bg: "#E4F0FF", deep: "#3182F6", grad: "linear-gradient(135deg,#CFE4FF,#EAF3FF)" },
+  { id: "etc", name: "기타", short: "기타", bg: "#F2F4F6", deep: "#6B7684", grad: "linear-gradient(135deg,#E8EAED,#F4F6F8)" },
 ];
 // 다크 모드용 유형 색 (bg/deep/grad는 `${c.deep}40` 처럼 문자열로 이어 붙여 쓰기 때문에
 // CSS 변수가 아니라 실제 hex 값으로 둔다)
@@ -71,8 +72,8 @@ const clay = {
   card: {
     background: "var(--surface)",
     borderRadius: 24,
-    boxShadow: "0 10px 30px var(--shadow-mid), 0 2px 6px var(--shadow-soft), inset 0 1px 0 var(--inset-hi)",
-    border: "1px solid var(--veil)",
+    boxShadow: "0 1px 2px var(--shadow-soft), 0 14px 32px -12px var(--shadow-mid), inset 0 1px 0 var(--inset-hi)",
+    border: "1px solid var(--hairline)",
   },
   glass: {
     background: "var(--glass)",
@@ -88,22 +89,30 @@ const withAlpha = (c, hexSuffix, ratio) =>
     ? c + hexSuffix
     : `color-mix(in srgb, ${c} ${Math.round(ratio * 100)}%, transparent)`;
 
+// 카드 안쪽 여백 — 화면 폭에 따라 부드럽게 늘어난다
+const PAD = "clamp(18px, 2.4vw, 26px)";
+
 const FONT = `"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif`;
+
+// 현재 테마 색이 반영된 목록 — 렌더링할 때는 원본 배열 대신 이걸 쓴다
+const themedCategories = () => CATEGORIES.map((c) => catOf(c.id));
+const themedLevels = () => LEVELS.map((l) => levelOf(l.id));
 
 /* ───────────────────────── API 헬퍼 ───────────────────────── */
 
-async function askAI(prompt, maxTokens = 4096) {
+async function askAI(task, input) {
+  const { data: auth } = await supabase.auth.getSession();
+  if (!auth.session) throw new Error("AI 기능은 로그인 후 사용할 수 있어요.");
+
   const res = await fetch("/api/ai", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, max_tokens: maxTokens }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.session.access_token}` },
+    body: JSON.stringify({ task, ...input }),
   });
 
   if (!res.ok) {
-    if (res.status === 429) {
-      throw new Error("AI 사용량 한도에 도달했어요. 1분쯤 후에 다시 시도해 주세요. (무료 티어 분당 한도)");
-    }
-    throw new Error(`API 호출 실패 (${res.status})`);
+    const fail = await res.json().catch(() => ({}));
+    throw new Error(fail.error || `API 호출 실패 (${res.status})`);
   }
   const data = await res.json();
   let text = (data.text || "").trim();
@@ -173,56 +182,14 @@ async function askAI(prompt, maxTokens = 4096) {
   }
 }
 
-async function classifyProblem(title, body) {
-  return askAI(
-    `다음 코딩테스트 문제를 아래 6가지 유형 중 정확히 하나로 분류해줘.
-유형 id 목록: dfs(DFS/BFS/백트래킹), dnc(분할 정복), bin(이진 탐색), greedy(그리디), dp(다이나믹 프로그래밍), etc(위 5가지에 해당하지 않는 기타 유형)
+// 프롬프트는 서버(api/_tasks.js)에서 만든다
+const classifyProblem = (title, body) => askAI("classify", { title, body: body.slice(0, 3000) });
 
-만약 etc(기타)로 분류된다면, 아래 소분류 중에서도 가장 알맞은 하나를 골라줘.
-소분류 id 목록: hash(해시), stackqueue(스택/큐), sort(정렬), heap(힙), bruteforce(완전탐색), graph(그래프), etc(위에 없는 기타)
-
-문제 제목: ${title}
-문제 내용:
-${body.slice(0, 3000)}
-
-반드시 아래 JSON 형식으로만 응답해. 마크다운이나 다른 텍스트 절대 금지:
-{"category":"dfs|dnc|bin|greedy|dp|etc","subCategory":"hash|stackqueue|sort|heap|bruteforce|graph|etc","reason":"분류 이유 한 문장"}`
-  );
-}
-
-async function reviewCode(problem, code) {
-  return askAI(`너는 친절하고 꼼꼼한 알고리즘 코드 리뷰어야. 
-반드시 다음 규칙을 지켜서 제공된 코드를 분석하고, 아래의 JSON 포맷 규칙을 완벽히 지켜서 응답해줘.
-
-⚠️ [JSON 작성 절대 규칙 - 위반 시 에러 발생]
-1. 결과물은 반드시 중괄호 '{'로 시작해서 '}'로 끝나는 순수한 JSON 객체 하나만 반환해.
-2. JSON 내부의 Key와 Value 문자열을 감쌀 때만 큰따옴표(")를 사용해.
-3. 텍스트 내용 안(Value 내부)에서는 절대 큰따옴표(")를 그대로 쓰지 마. 강조하고 싶은 단어가 있다면 반드시 작은따옴표(')를 사용해. (예: 사용된 '큐' 자료구조)
-4. 텍스트 내부에서 줄바꿈이 필요하다면 실제 엔터 키를 치지 말고, 반드시 문장 안에 '\\n' 문자열을 적어줘.
-
-[문제 제목: ${problem.title}]
-[유형: ${catOf(problem.category).name}]
-${(problem.body || "").slice(0, 1500)}
-
-[사용자 풀이 코드]
-${code.slice(0, 3500)}
-
-[응답할 JSON 포맷 예시 - 이 구조를 그대로 따를 것]
-{
-  "summary": "풀이 한 줄 요약 (텍스트 안에 쌍따옴표 금지)",
-  "algorithm": "사용된 핵심 알고리즘/자료구조",
-  "timeComplexity": "O(N)",
-  "spaceComplexity": "O(N)",
-  "formula": null,
-  "steps": [
-    {"name": "단계 이름", "desc": "설명 작성 시 쌍따옴표 대신 작은따옴표 사용할 것"}
-  ],
-  "goodPoints": ["잘한 점 1", "잘한 점 2"],
-  "improvements": ["개선 아이디어 1"]
-}`,
-    6144 // 코드 리뷰는 응답이 길어서 토큰을 넉넉히
-  );
-}
+const reviewCode = (problem, code) =>
+  askAI("review", {
+    title: problem.title, category: problem.category,
+    body: (problem.body || "").slice(0, 1500), code: code.slice(0, 3500),
+  });
 
 /* ───────────────────────── 작은 컴포넌트 ───────────────────────── */
 
@@ -234,9 +201,10 @@ function Chip({ active, color, children, onClick }) {
         fontFamily: FONT, fontSize: 14, fontWeight: 600, cursor: "pointer",
         padding: "9px 16px", borderRadius: 999, transition: "all .2s",
         background: active ? color.deep : "var(--surface)",
-        color: active ? "#fff" : "var(--text-2)",
+        color: active ? "var(--on-chip)" : "var(--text-2)",
         border: active ? "1px solid transparent" : "1px solid var(--border)",
-        boxShadow: active ? `0 6px 16px ${withAlpha(color.deep, "40", 0.25)}` : "0 2px 6px var(--shadow-soft)",
+        boxShadow: active ? `0 6px 14px -4px ${withAlpha(color.deep, "59", 0.35)}` : "0 1px 2px var(--shadow-soft)",
+        display: "inline-flex", alignItems: "center", gap: 7,
       }}
     >
       {children}
@@ -249,12 +217,12 @@ function CatBadge({ id, sub, small }) {
   const s = id === "etc" && sub ? subOf(sub) : null;
   return (
     <span style={{
-      display: "inline-flex", alignItems: "center", gap: 5,
+      display: "inline-flex", alignItems: "center", gap: 6,
       background: c.bg, color: c.deep, fontWeight: 700,
-      fontSize: small ? 12 : 13, padding: small ? "4px 10px" : "6px 12px",
+      fontSize: small ? 12 : 13, padding: small ? "4px 10px 4px 5px" : "5px 12px 5px 6px",
       borderRadius: 999, fontFamily: FONT,
     }}>
-      <span>{c.emoji}</span>{c.name}{s && <span style={{ opacity: 0.85 }}>· {s.name}</span>}
+      <CategoryIcon id={c.id} size={small ? 17 : 20} />{c.name}{s && <span style={{ opacity: 0.85 }}>· {s.name}</span>}
     </span>
   );
 }
@@ -267,7 +235,7 @@ function PrimaryBtn({ children, onClick, disabled, color = "#3182F6", style }) {
         fontFamily: FONT, fontWeight: 700, fontSize: 15, color: "#fff",
         background: disabled ? "var(--disabled)" : color, border: "none", cursor: disabled ? "default" : "pointer",
         padding: "12px 22px", borderRadius: 16, display: "inline-flex", alignItems: "center", gap: 8,
-        boxShadow: disabled ? "none" : `0 8px 20px ${color}45`, transition: "transform .15s, box-shadow .15s",
+        boxShadow: disabled ? "none" : `0 8px 18px -6px ${color}73, inset 0 1px 0 rgba(255,255,255,0.28)`, transition: "transform .15s, box-shadow .15s",
         ...style,
       }}
       onMouseDown={(e) => (e.currentTarget.style.transform = "scale(0.97)")}
@@ -326,7 +294,7 @@ function MemoView({ text }) {
 function ReviewCard({ review }) {
   if (!review) return null;
   return (
-    <div style={{ ...clay.card, borderRadius: 20, padding: 20, marginTop: 12, background: "linear-gradient(160deg,var(--review-1),var(--review-2))" }}>
+    <div style={{ ...clay.card, borderRadius: 20, padding: PAD, marginTop: 16, background: "linear-gradient(160deg,var(--review-1),var(--review-2))" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         <Sparkles size={18} color="var(--purple)" />
         <span style={{ fontWeight: 800, fontSize: 15, color: "var(--text)" }}>AI 코드 리뷰</span>
@@ -709,12 +677,12 @@ function RichTextEditor({ value, onChange, placeholder, minHeight = 160 }) {
         </div>
 
         <div style={{ width: 1, background: "var(--border)", margin: "2px 4px" }} />
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("justifyLeft")} style={btn(false)} title="왼쪽 정렬">⬅</button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("justifyCenter")} style={btn(false)} title="가운데 정렬">↔</button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("justifyRight")} style={btn(false)} title="오른쪽 정렬">➡</button>
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("justifyLeft")} style={btn(false)} title="왼쪽 정렬"><AlignLeft size={15} /></button>
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("justifyCenter")} style={btn(false)} title="가운데 정렬"><AlignCenter size={15} /></button>
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("justifyRight")} style={btn(false)} title="오른쪽 정렬"><AlignRight size={15} /></button>
         <div style={{ width: 1, background: "var(--border)", margin: "2px 4px" }} />
         <div style={{ position: "relative" }}>
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setShowTablePicker(!showTablePicker)} style={btn(showTablePicker)} title="표 삽입">⊞</button>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setShowTablePicker(!showTablePicker)} style={btn(showTablePicker)} title="표 삽입"><Table size={15} /></button>
           {showTablePicker && (
             <div onMouseDown={(e) => e.preventDefault()} style={{
               position: "absolute", top: 38, left: 0, zIndex: 20, background: "var(--surface)", borderRadius: 14,
@@ -738,7 +706,7 @@ function RichTextEditor({ value, onChange, placeholder, minHeight = 160 }) {
             </div>
           )}
         </div>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("insertUnorderedList")} style={btn(false)} title="목록">•≡</button>
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("insertUnorderedList")} style={btn(false)} title="목록"><List size={15} /></button>
         <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={stripBackground} style={{ ...btn(false), fontSize: 11, fontWeight: 700, width: "auto", padding: "0 8px" }} title="붙여넣은 어두운 배경/색 제거">배경정리</button>
         <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("removeFormat")} style={{ ...btn(false), fontSize: 11, fontWeight: 700, width: "auto", padding: "0 8px" }} title="서식 지우기">서식지움</button>
       </div>
@@ -852,7 +820,7 @@ function AddModal({ onClose, onSave }) {
           <div>
             <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text-4)", marginBottom: 6 }}>난이도</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {LEVELS.map((l) => (
+              {themedLevels().map((l) => (
                 <button key={l.id} onClick={() => setLevel(l.id)} style={{
                   fontFamily: FONT, flex: "1 1 90px", padding: "9px 0", borderRadius: 12, fontWeight: 800, fontSize: 13, cursor: "pointer",
                   border: level === l.id ? `1.5px solid ${l.color}` : "1.5px solid var(--border)",
@@ -879,8 +847,8 @@ function AddModal({ onClose, onSave }) {
             ) : (
               <div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                  {CATEGORIES.map((c) => (
-                    <Chip key={c.id} active={manualCat === c.id} color={c} onClick={() => setManualCat(c.id)}>{c.emoji} {c.name}</Chip>
+                  {themedCategories().map((c) => (
+                    <Chip key={c.id} active={manualCat === c.id} color={c} onClick={() => setManualCat(c.id)}><CategoryIcon id={c.id} size={18} /> {c.name}</Chip>
                   ))}
                 </div>
                 {/* 기타를 고르면 소분류가 펼쳐짐 */}
@@ -1014,7 +982,7 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
       </button>
 
       {/* 헤더 카드 */}
-      <div style={{ ...clay.card, padding: 24, background: c.grad, border: "1px solid var(--ring-hi)" }}>
+      <div style={{ ...clay.card, padding: PAD, background: c.grad, border: "1px solid var(--ring-hi)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
           <div style={{ flex: 1 }}>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -1027,19 +995,21 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
               <button onClick={() => setEditingMeta(!editingMeta)} style={{
                 fontFamily: FONT, border: "none", background: "var(--veil-2)", color: "var(--text-2)",
                 borderRadius: 999, padding: "6px 12px", fontWeight: 700, fontSize: 12.5, cursor: "pointer",
-              }}>{editingMeta ? "닫기" : "✏️ 유형·난이도 변경"}</button>
+                display: "inline-flex", alignItems: "center", gap: 5,
+              }}>{editingMeta ? "닫기" : <><Pencil size={13} /> 유형·난이도 변경</>}</button>
             </div>
 
             {editingMeta && (
               <div style={{ background: "var(--veil)", borderRadius: 16, padding: 14, marginTop: 12 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--text-3)", marginBottom: 6 }}>유형</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-                  {CATEGORIES.map((cat) => (
+                  {themedCategories().map((cat) => (
                     <button key={cat.id} onClick={() => setCategory(cat.id)} style={{
-                      fontFamily: FONT, padding: "6px 12px", borderRadius: 999, fontWeight: 700, fontSize: 12.5, cursor: "pointer",
+                      fontFamily: FONT, padding: "5px 12px 5px 6px", borderRadius: 999, fontWeight: 700, fontSize: 12.5, cursor: "pointer",
+                      display: "inline-flex", alignItems: "center", gap: 6,
                       border: problem.category === cat.id ? `1.5px solid ${cat.deep}` : "1.5px solid var(--border)",
                       background: problem.category === cat.id ? cat.bg : "var(--surface)", color: problem.category === cat.id ? cat.deep : "var(--text-4)",
-                    }}>{cat.emoji} {cat.name}</button>
+                    }}><CategoryIcon id={cat.id} size={17} /> {cat.name}</button>
                   ))}
                 </div>
                 {/* 기타면 소분류 선택 */}
@@ -1059,7 +1029,7 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
                 )}
                 <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--text-3)", marginBottom: 6 }}>난이도</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {LEVELS.map((l) => (
+                  {themedLevels().map((l) => (
                     <button key={l.id} onClick={() => setLevel(l.id)} style={{
                       fontFamily: FONT, padding: "6px 12px", borderRadius: 999, fontWeight: 800, fontSize: 12.5, cursor: "pointer",
                       border: problem.level === l.id ? `1.5px solid ${l.color}` : "1.5px solid var(--border)",
@@ -1071,7 +1041,7 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
             )}
 
             <h1 style={{ margin: "12px 0 6px", fontSize: 24, fontWeight: 800, color: "var(--text)", lineHeight: 1.3 }}>{problem.title}</h1>
-            {problem.aiReason && <p style={{ margin: 0, fontSize: 13, color: c.deep, fontWeight: 600 }}>✨ AI 분류 이유 · {problem.aiReason}</p>}
+            {problem.aiReason && <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: c.deep, fontWeight: 600 }}>✨ AI 분류 이유 · {problem.aiReason}</p>}
             {problem.url && (
               <a href={problem.url} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 10, fontSize: 13.5, color: "var(--accent)", fontWeight: 700, textDecoration: "none" }}>
                 <LinkIcon size={14} /> 문제 바로가기
@@ -1086,7 +1056,7 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
       </div>
 
       {/* 문제 내용 — 보기 / 수정 */}
-      <div style={{ ...clay.card, marginTop: 14, padding: 20 }}>
+      <div style={{ ...clay.card, marginTop: 18, padding: PAD }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <button onClick={() => setShowBody(!showBody)} style={{ fontFamily: FONT, border: "none", background: "transparent", fontWeight: 800, fontSize: 15, color: "var(--text)", cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: 0 }}>
             <BookOpen size={16} color={c.deep} /> 문제 내용 {showBody ? "접기" : "펼치기"}
@@ -1095,7 +1065,8 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
             <button onClick={() => { setBodyDraft(problem.body || ""); setEditingBody(true); }} style={{
               fontFamily: FONT, border: "none", background: "var(--accent-soft)", color: "var(--accent)", borderRadius: 999,
               padding: "6px 12px", fontWeight: 700, fontSize: 12.5, cursor: "pointer",
-            }}>✏️ 수정</button>
+              display: "inline-flex", alignItems: "center", gap: 5,
+            }}><Pencil size={13} /> 수정</button>
           )}
         </div>
 
@@ -1118,19 +1089,20 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
       </div>
 
       {/* 새 풀이 작성 */}
-      <div style={{ ...clay.card, marginTop: 14, padding: 20 }}>
+      <div style={{ ...clay.card, marginTop: 18, padding: PAD }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
           <Code2 size={17} color="var(--accent)" />
           <span style={{ fontWeight: 800, fontSize: 15, color: "var(--text)" }}>풀이 작성 · 저장</span>
         </div>
 
         <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
-          {[["mine", "🙋 내 풀이"], ["others", "💖 마음에 든 다른 사람 풀이"]].map(([t, label]) => (
+          {[["mine", "내 풀이", User], ["others", "마음에 든 다른 사람 풀이", Heart]].map(([t, label, Icon]) => (
             <button key={t} onClick={() => setSolType(t)} style={{
               fontFamily: FONT, padding: "8px 14px", borderRadius: 999, fontWeight: 700, fontSize: 13.5, cursor: "pointer",
+              display: "inline-flex", alignItems: "center", gap: 6,
               border: solType === t ? "1.5px solid var(--accent)" : "1.5px solid var(--border)",
               background: solType === t ? "var(--accent-soft)" : "var(--surface)", color: solType === t ? "var(--accent)" : "var(--text-3)",
-            }}>{label}</button>
+            }}><Icon size={14} />{label}</button>
           ))}
           {solType === "others" && (
             <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="작성자 (선택)"
@@ -1153,19 +1125,19 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
       </div>
 
       {/* 저장된 풀이 */}
-      <div style={{ marginTop: 22 }}>
-        <h2 style={{ fontSize: 17, fontWeight: 800, color: "var(--text)", margin: "0 0 12px" }}>저장된 풀이 {problem.solutions.length > 0 && <span style={{ color: "var(--accent)" }}>{problem.solutions.length}</span>}</h2>
+      <div style={{ marginTop: 32 }}>
+        <h2 style={{ fontSize: 17, fontWeight: 800, color: "var(--text)", margin: "0 0 14px" }}>저장된 풀이 {problem.solutions.length > 0 && <span style={{ color: "var(--accent)" }}>{problem.solutions.length}</span>}</h2>
         {problem.solutions.length === 0 && (
           <div style={{ ...clay.card, padding: 28, textAlign: "center", color: "var(--text-4)", fontSize: 14 }}>
             아직 저장된 풀이가 없어요. 위에서 첫 풀이를 저장해 보세요! ✍️
           </div>
         )}
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           {problem.solutions.map((sol) => {
             const isEditing = editingId === sol.id;
             const solLang = langOf(sol.lang);
             return (
-              <div key={sol.id} style={{ ...clay.card, padding: 18, border: isEditing ? "2px solid var(--accent)" : undefined }}>
+              <div key={sol.id} style={{ ...clay.card, padding: PAD, border: isEditing ? "2px solid var(--accent)" : undefined }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span style={{
@@ -1193,7 +1165,7 @@ function ProblemDetail({ problem, onBack, onUpdate, onDelete }) {
                       <button onClick={() => startInlineEdit(sol)} style={{
                         fontFamily: FONT, display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 700, fontSize: 13,
                         color: "var(--accent)", background: "var(--accent-soft)", border: "none", borderRadius: 999, padding: "7px 12px", cursor: "pointer",
-                      }}>✏️ 수정</button>
+                      }}><Pencil size={13} /> 수정</button>
                       <button onClick={() => delSolution(sol.id)} style={{ border: "none", background: "var(--fill)", borderRadius: 999, padding: "7px 10px", cursor: "pointer" }}>
                         <Trash2 size={14} color="var(--text-4)" />
                       </button>
@@ -1492,9 +1464,9 @@ export default function App() {
       {view.page === "detail" && current ? (
         <div className="rise"><ProblemDetail problem={current} onBack={goHome} onUpdate={updateProblem} onDelete={deleteProblem} /></div>
       ) : (
-        <main className="rise" style={{ maxWidth: 1280, margin: "0 auto", padding: "28px 16px 80px" }}>
+        <main className="rise" style={{ maxWidth: 1280, margin: "0 auto", padding: "36px 16px 96px" }}>
           {/* 히어로 */}
-          <div style={{ marginBottom: 24 }}>
+          <div style={{ marginBottom: 28 }}>
             <h1 style={{ margin: 0, fontSize: 27, fontWeight: 800, letterSpacing: "-0.5px", lineHeight: 1.35 }}>
               유형별로 차곡차곡,<br />나만의 알고리즘 패턴 노트 🗂️
             </h1>
@@ -1504,18 +1476,18 @@ export default function App() {
           </div>
 
           {/* 유형 카드 */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12, marginBottom: 26 }}>
-            {CATEGORIES.map((c) => (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, marginBottom: 32 }}>
+            {themedCategories().map((c) => (
               <button key={c.id} onClick={() => setFilter(filter === c.id ? "all" : c.id)} style={{
-                fontFamily: FONT, textAlign: "left", cursor: "pointer", padding: 16, borderRadius: 22,
+                fontFamily: FONT, textAlign: "left", cursor: "pointer", padding: 18, borderRadius: 24,
                 background: c.grad, transition: "transform .18s, box-shadow .18s",
                 border: filter === c.id ? `2px solid ${c.deep}` : "2px solid var(--ring-hi)",
-                boxShadow: filter === c.id ? `0 12px 26px ${c.deep}35` : "0 8px 20px var(--shadow-mid), inset 0 1px 0 var(--inset-hi)",
+                boxShadow: filter === c.id ? `0 14px 28px -10px ${c.deep}59` : "0 12px 26px -14px var(--shadow-strong), inset 0 1px 0 var(--inset-hi)",
               }}
                 onMouseEnter={(e) => (e.currentTarget.style.transform = "translateY(-3px)")}
                 onMouseLeave={(e) => (e.currentTarget.style.transform = "translateY(0)")}
               >
-                <div style={{ fontSize: 26, marginBottom: 8, filter: "drop-shadow(0 3px 4px rgba(0,0,0,0.12))" }}>{c.emoji}</div>
+                <CategoryIcon id={c.id} size={46} style={{ marginBottom: 14 }} />
                 <div style={{ fontWeight: 800, fontSize: 13.5, color: "var(--text-1)", lineHeight: 1.35 }}>{c.name}</div>
                 <div style={{ marginTop: 6, fontWeight: 800, fontSize: 13, color: c.deep }}>{countOf(c.id)}문제</div>
               </button>
@@ -1525,19 +1497,19 @@ export default function App() {
           {/* 필터 칩 + 목록 */}
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
             <Chip active={filter === "all"} color={{ deep: "var(--text)" }} onClick={() => setFilter("all")}>전체 {problems.length}</Chip>
-            {CATEGORIES.map((c) => (
+            {themedCategories().map((c) => (
               <Chip key={c.id} active={filter === c.id} color={c} onClick={() => setFilter(c.id)}>{c.short}</Chip>
             ))}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: filter === "etc" ? 10 : 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: filter === "etc" ? 10 : 22 }}>
             <Chip active={levelFilter === "all"} color={{ deep: "var(--text-3)" }} onClick={() => setLevelFilter("all")}>난이도 전체</Chip>
-            {LEVELS.map((l) => (
+            {themedLevels().map((l) => (
               <Chip key={l.id} active={levelFilter === l.id} color={{ deep: l.color }} onClick={() => setLevelFilter(l.id)}>{l.name}</Chip>
             ))}
           </div>
           {/* 기타 선택 시 소분류 필터 */}
           {filter === "etc" && (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 14, paddingLeft: 4 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 22, paddingLeft: 4 }}>
               <span style={{ fontSize: 12.5, fontWeight: 800, color: "var(--text-4)" }}>📦 소분류</span>
               <Chip active={subFilter === "all"} color={{ deep: "var(--text-3)" }} onClick={() => setSubFilter("all")}>전체</Chip>
               {SUBCATEGORIES.map((s) => (
@@ -1556,7 +1528,7 @@ export default function App() {
               <PrimaryBtn onClick={() => setShowAdd(true)} style={{ justifyContent: "center" }}><Plus size={16} /> 문제 등록하기</PrimaryBtn>
             </div>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))", gap: 14 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))", gap: 16 }}>
               {shown.map((p) => {
                 const c = catOf(p.category);
                 const lv = levelOf(p.level);
@@ -1564,13 +1536,14 @@ export default function App() {
                 const liked = p.solutions.filter((s) => s.type === "others").length;
                 return (
                   <button key={p.id} onClick={() => openDetail(p.id)} style={{
-                    fontFamily: FONT, textAlign: "left", cursor: "pointer", ...clay.card, padding: 18,
+                    fontFamily: FONT, textAlign: "left", cursor: "pointer", ...clay.card, padding: 20,
+                    display: "flex", flexDirection: "column", alignItems: "stretch",
                     transition: "transform .18s, box-shadow .18s",
                   }}
-                    onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = `0 14px 30px ${c.deep}28`; }}
+                    onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = `0 18px 34px -14px ${c.deep}4D`; }}
                     onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = clay.card.boxShadow; }}
                   >
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                       <CatBadge id={p.category} sub={p.subCategory} small />
                       {lv && (
                         <span style={{ fontSize: 11.5, fontWeight: 800, color: lv.color, background: lv.bg, padding: "4px 9px", borderRadius: 999 }}>
@@ -1578,10 +1551,10 @@ export default function App() {
                         </span>
                       )}
                     </div>
-                    <div style={{ fontWeight: 800, fontSize: 15.5, margin: "10px 0 8px", lineHeight: 1.4, color: "var(--text)" }}>{p.title}</div>
-                    <div style={{ display: "flex", gap: 10, fontSize: 12.5, color: "var(--text-4)", fontWeight: 600 }}>
-                      <span>🙋 내 풀이 {mine}</span>
-                      <span>💖 찜한 풀이 {liked}</span>
+                    <div style={{ fontWeight: 800, fontSize: 15.5, margin: "14px 0 16px", lineHeight: 1.45, color: "var(--text)" }}>{p.title}</div>
+                    <div style={{ display: "flex", gap: 14, marginTop: "auto", fontSize: 12.5, color: "var(--text-4)", fontWeight: 600 }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><User size={13} color="var(--accent)" /> 내 풀이 {mine}</span>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Heart size={13} color="var(--pink)" /> 찜한 풀이 {liked}</span>
                     </div>
                   </button>
                 );

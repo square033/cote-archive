@@ -111,7 +111,7 @@ export default function AuthScreen({ onClose }) {
             background: busy ? "var(--disabled)" : "var(--accent-btn)", border: "none",
             cursor: busy ? "default" : "pointer", padding: "14px 0", borderRadius: 16,
             display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-            boxShadow: busy ? "none" : "0 8px 20px rgba(49,130,246,0.4)", marginTop: 4,
+            boxShadow: busy ? "none" : "0 8px 18px -6px rgba(49,130,246,0.45), inset 0 1px 0 rgba(255,255,255,0.28)", marginTop: 4,
           }}>
             {busy ? <Loader2 size={18} style={{ animation: "spin 1s linear infinite" }} />
               : mode === "login" ? <LogIn size={18} /> : <UserPlus size={18} />}

@@ -64,6 +64,8 @@
   --shadow-strong: rgba(100,116,139,0.22);
   --inset-hi: rgba(255,255,255,0.9);
   --ring-hi: rgba(255,255,255,0.8);
+  --on-chip: #FFFFFF; /* 선택된 칩 글자 */
+  --hairline: rgba(100,116,139,0.10); /* 카드 테두리 */
   --veil: rgba(255,255,255,0.7);
   --veil-2: rgba(255,255,255,0.65);
   --glass: rgba(255,255,255,0.72);
@@ -122,6 +124,8 @@
   --shadow-strong: rgba(0,0,0,0.6);
   --inset-hi: rgba(255,255,255,0.04);
   --ring-hi: rgba(255,255,255,0.07);
+  --on-chip: #14171B;
+  --hairline: rgba(255,255,255,0.07);
   --veil: rgba(255,255,255,0.08);
   --veil-2: rgba(255,255,255,0.07);
   --glass: rgba(24,28,33,0.78);
